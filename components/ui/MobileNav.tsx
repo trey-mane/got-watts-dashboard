@@ -9,6 +9,7 @@ import { ALL_SOURCES, SOURCE_LABELS, Source } from "@/types";
 const mainNav = [
   { href: "/marketing", label: "Marketing" },
   { href: "/social", label: "Social Media" },
+  { href: "/lead-to-close", label: "Lead to Close" },
 ];
 
 export function MobileNav() {

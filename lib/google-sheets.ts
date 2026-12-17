@@ -1,6 +1,8 @@
 import { google } from "googleapis";
+import { parseLeadToCloseRows } from "@/lib/lead-to-close";
 import {
   DashboardRow,
+  LeadToCloseData,
   OverviewStats,
   Source,
   SourceRow,
@@ -244,6 +246,53 @@ export async function getSocialVideos(): Promise<SocialVideoRow[]> {
       }));
   } catch {
     return [];
+  }
+}
+
+// ─── Lead to Close tab ────────────────────────────────────────────────────────
+//
+// Tab title "⏱ Lead to Close", sheetId 263061425.
+// Resolved by sheetId first so a renamed emoji still maps, then by title.
+// The deal list is read until the first empty row (see parseLeadToCloseRows).
+
+const LEAD_TO_CLOSE_SHEET_ID = 263061425;
+const LEAD_TO_CLOSE_TITLE = "⏱ Lead to Close";
+
+function quoteSheetTitle(title: string): string {
+  return `'${title.replace(/'/g, "''")}'`;
+}
+
+export async function getLeadToClose(): Promise<LeadToCloseData> {
+  try {
+    const auth = getAuth();
+    const sheets = google.sheets({ version: "v4", auth });
+
+    let title = LEAD_TO_CLOSE_TITLE;
+    try {
+      const meta = await sheets.spreadsheets.get({
+        spreadsheetId: SPREADSHEET_ID,
+        fields: "sheets.properties(sheetId,title)",
+      });
+      const match = meta.data.sheets?.find(
+        (s) => s.properties?.sheetId === LEAD_TO_CLOSE_SHEET_ID
+      );
+      if (match?.properties?.title) title = match.properties.title;
+    } catch {
+      // Fall back to the known title and let the values read report failure.
+    }
+
+    // Open-ended columns, not a fixed last row. Blank cells in the middle of a
+    // row come back as empty strings, so rep-by-month columns stay aligned.
+    // The parser stops the deal list at the first empty row.
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `${quoteSheetTitle(title)}!A:M`,
+      valueRenderOption: "FORMATTED_VALUE",
+    });
+
+    return parseLeadToCloseRows(res.data.values ?? []);
+  } catch {
+    return parseLeadToCloseRows([]);
   }
 }
 
