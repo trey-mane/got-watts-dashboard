@@ -102,6 +102,76 @@ export interface SocialVideoRow {
   notes: string;
 }
 
+// ─── Lead to Close ────────────────────────────────────────────────────────────
+
+/** Headline KPIs from the Lead to Close tab (row 4 labels, row 5 values). */
+export interface LeadToCloseKpis {
+  deals: number | null;
+  medianDays: number | null;
+  averageDays: number | null;
+  /** Share of deals closed within 30 days, on a 0-100 scale. */
+  within30Pct: number | null;
+  labels: {
+    deals: string;
+    medianDays: string;
+    averageDays: string;
+    within30: string;
+  };
+}
+
+export interface LeadToCloseMonth {
+  month: string;
+  deals: number;
+  median: number | null;
+  average: number | null;
+  min: number | null;
+  max: number | null;
+}
+
+export interface LeadToCloseRep {
+  rep: string;
+  deals: number;
+  median: number | null;
+  average: number | null;
+  /** 0-100 scale. */
+  within30Pct: number | null;
+  fastest: string;
+  slowest: string;
+}
+
+export interface LeadToCloseRepMonth {
+  rep: string;
+  /** One value per column header. Null when the cell is blank. */
+  values: (number | null)[];
+}
+
+export interface LeadToCloseDeal {
+  customer: string;
+  coperniq: string;
+  coperniqSort: number | null;
+  rep: string;
+  source: string;
+  leadCreated: string;
+  leadCreatedSort: number;
+  signed: string;
+  signedSort: number;
+  days: number | null;
+  leadMonth: string;
+  cancelled: boolean;
+  status: string;
+}
+
+export interface LeadToCloseData {
+  subtitle: string;
+  kpis: LeadToCloseKpis;
+  months: LeadToCloseMonth[];
+  reps: LeadToCloseRep[];
+  repMonthColumns: string[];
+  repMonths: LeadToCloseRepMonth[];
+  notes: string[];
+  deals: LeadToCloseDeal[];
+}
+
 // ─── Overview Stats ───────────────────────────────────────────────────────────
 
 export interface OverviewStats {
