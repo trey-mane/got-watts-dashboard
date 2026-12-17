@@ -12,7 +12,7 @@ import {
   Legend,
 } from "recharts";
 import { LeadToCloseMonth } from "@/types";
-import { formatCount, formatDays } from "./format";
+import { formatCount, formatDaysLabeled } from "./format";
 
 interface Props {
   months: LeadToCloseMonth[];
@@ -33,16 +33,16 @@ function ChartTooltip({
     <div className="bg-surface-card border border-surface-border rounded-xl px-4 py-3 shadow-xl">
       <p className="text-text-secondary text-xs mb-2">{label}</p>
       <p className="text-xs text-text-secondary">
-        Median: <span className="text-text-primary font-medium">{formatDays(row.median)} days</span>
+        Median: <span className="text-text-primary font-medium">{formatDaysLabeled(row.median, "days")}</span>
       </p>
       <p className="text-xs text-text-secondary">
-        Average: <span className="text-text-primary font-medium">{formatDays(row.average)} days</span>
+        Average: <span className="text-text-primary font-medium">{formatDaysLabeled(row.average, "days")}</span>
       </p>
       <p className="text-xs text-text-secondary">
         Deals: <span className="text-text-primary font-medium">{formatCount(row.deals)}</span>
       </p>
       <p className="text-xs text-text-muted mt-1">
-        Min {formatDays(row.min)} days, max {formatDays(row.max)} days
+        Min {formatDaysLabeled(row.min, "days")}, max {formatDaysLabeled(row.max, "days")}
       </p>
     </div>
   );
@@ -63,10 +63,13 @@ export function LeadToCloseChart({ months }: Props) {
             <CartesianGrid stroke="#E5E3DF" />
             <XAxis
               dataKey="month"
-              tick={{ fill: "#666", fontSize: 11, fontFamily: "DM Sans" }}
+              tick={{ fill: "#666", fontSize: 10, fontFamily: "DM Sans" }}
               axisLine={false}
               tickLine={false}
               interval={0}
+              angle={-45}
+              textAnchor="end"
+              height={48}
             />
             <YAxis
               yAxisId="days"
