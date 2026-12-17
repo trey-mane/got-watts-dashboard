@@ -6,6 +6,13 @@ export function formatDays(value: number | null): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
+/** "14 days" or "9.5 d". Blank stays a hyphen. */
+export function formatDaysLabeled(value: number | null, unit: "days" | "d"): string {
+  const n = formatDays(value);
+  if (n === "-") return n;
+  return unit === "d" ? `${n} d` : `${n} days`;
+}
+
 export function formatCount(value: number | null): string {
   if (value === null || Number.isNaN(value)) return "-";
   return new Intl.NumberFormat("en-US").format(Math.round(value));

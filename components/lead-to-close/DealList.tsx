@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { LeadToCloseDeal } from "@/types";
 import { monthIndex } from "@/lib/lead-to-close";
-import { formatDays } from "./format";
+import { formatDays, formatDaysLabeled } from "./format";
 
 type SortKey =
   | "customer"
@@ -25,7 +25,7 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "source", label: "Source" },
   { key: "leadCreated", label: "Lead created" },
   { key: "signed", label: "Signed" },
-  { key: "days", label: "Days" },
+  { key: "days", label: "Days to sign" },
   { key: "leadMonth", label: "Lead month" },
   { key: "status", label: "Status" },
 ];
@@ -206,8 +206,9 @@ export function DealList({ deals }: { deals: LeadToCloseDeal[] }) {
                     <p className="text-text-muted text-xs mt-0.5">{deal.rep || "-"}</p>
                   </div>
                   <div className="text-right flex-shrink-0">
-                    <p className="text-text-primary text-sm font-medium tabular-nums">{formatDays(deal.days)}</p>
-                    <p className="text-text-muted text-[10px] uppercase tracking-widest">days</p>
+                    <p className="text-text-primary text-sm font-medium tabular-nums whitespace-nowrap">
+                      {formatDaysLabeled(deal.days, "days")}
+                    </p>
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-secondary">

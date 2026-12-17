@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { LeadToCloseRep } from "@/types";
-import { formatCount, formatDays, formatPct } from "./format";
+import { formatCount, formatDaysLabeled, formatPct } from "./format";
 
 type SortKey = "rep" | "deals" | "median" | "average" | "within30" | "fastest" | "slowest";
 type SortDir = "asc" | "desc";
@@ -10,8 +10,8 @@ type SortDir = "asc" | "desc";
 const COLUMNS: { key: SortKey; label: string }[] = [
   { key: "rep", label: "Rep" },
   { key: "deals", label: "Deals" },
-  { key: "median", label: "Median" },
-  { key: "average", label: "Average" },
+  { key: "median", label: "Median (days)" },
+  { key: "average", label: "Average (days)" },
   { key: "within30", label: "Within 30 days" },
   { key: "fastest", label: "Fastest" },
   { key: "slowest", label: "Slowest" },
@@ -78,7 +78,7 @@ export function RepTable({ reps }: { reps: LeadToCloseRep[] }) {
       <p className="text-text-primary text-sm font-medium mb-1">By sales rep</p>
       <p className="text-text-muted text-xs mb-3">Click a column header to sort.</p>
       <div className="bg-surface-card border border-surface-border rounded-2xl overflow-x-auto">
-        <table className="w-full text-sm font-sans min-w-[760px]">
+        <table className="w-full text-sm font-sans min-w-[860px]">
           <thead>
             <tr className="border-b border-surface-border">
               {COLUMNS.map((col) => {
@@ -112,8 +112,8 @@ export function RepTable({ reps }: { reps: LeadToCloseRep[] }) {
               >
                 <td className="px-3 py-2.5 text-text-primary text-xs font-medium whitespace-nowrap">{rep.rep}</td>
                 <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{formatCount(rep.deals)}</td>
-                <td className="px-3 py-2.5 text-text-primary text-xs tabular-nums font-medium">{formatDays(rep.median)}</td>
-                <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{formatDays(rep.average)}</td>
+                <td className="px-3 py-2.5 text-text-primary text-xs tabular-nums font-medium whitespace-nowrap">{formatDaysLabeled(rep.median, "d")}</td>
+                <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums whitespace-nowrap">{formatDaysLabeled(rep.average, "d")}</td>
                 <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{formatPct(rep.within30Pct)}</td>
                 <td className="px-3 py-2.5 text-text-secondary text-xs whitespace-nowrap">{rep.fastest || "-"}</td>
                 <td className="px-3 py-2.5 text-text-secondary text-xs whitespace-nowrap">{rep.slowest || "-"}</td>

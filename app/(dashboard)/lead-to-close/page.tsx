@@ -5,7 +5,7 @@ import { LeadToCloseChart } from "@/components/lead-to-close/LeadToCloseChart";
 import { RepTable } from "@/components/lead-to-close/RepTable";
 import { RepMonthGrid } from "@/components/lead-to-close/RepMonthGrid";
 import { DealList } from "@/components/lead-to-close/DealList";
-import { formatCount, formatDays, formatPct } from "@/components/lead-to-close/format";
+import { formatCount, formatDaysLabeled, formatPct } from "@/components/lead-to-close/format";
 
 export const revalidate = 300;
 
@@ -44,13 +44,13 @@ export default async function LeadToClosePage() {
             />
             <StatCard
               label={data.kpis.labels.medianDays}
-              value={formatDays(data.kpis.medianDays)}
+              value={formatDaysLabeled(data.kpis.medianDays, "days")}
               sub="Half of deals are at or under this"
               highlight
             />
             <StatCard
               label={data.kpis.labels.averageDays}
-              value={formatDays(data.kpis.averageDays)}
+              value={formatDaysLabeled(data.kpis.averageDays, "days")}
               sub="Mean across signed deals"
             />
             <StatCard

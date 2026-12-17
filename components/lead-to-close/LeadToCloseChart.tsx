@@ -59,7 +59,7 @@ export function LeadToCloseChart({ months }: Props) {
       </p>
       <div className="w-full min-w-0 h-[240px] sm:h-[280px]">
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={months} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+          <ComposedChart data={months} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
             <CartesianGrid stroke="#E5E3DF" />
             <XAxis
               dataKey="month"
@@ -73,7 +73,14 @@ export function LeadToCloseChart({ months }: Props) {
               tick={{ fill: "#666", fontSize: 11, fontFamily: "DM Sans" }}
               axisLine={false}
               tickLine={false}
-              width={32}
+              width={56}
+              label={{
+                value: "Days",
+                angle: -90,
+                position: "insideLeft",
+                offset: 8,
+                style: { fill: "#525252", fontSize: 11, fontFamily: "DM Sans", textAnchor: "middle" },
+              }}
             />
             <YAxis
               yAxisId="deals"
@@ -82,7 +89,14 @@ export function LeadToCloseChart({ months }: Props) {
               tick={{ fill: "#A3A3A3", fontSize: 11, fontFamily: "DM Sans" }}
               axisLine={false}
               tickLine={false}
-              width={28}
+              width={52}
+              label={{
+                value: "Deals",
+                angle: 90,
+                position: "insideRight",
+                offset: 4,
+                style: { fill: "#525252", fontSize: 11, fontFamily: "DM Sans", textAnchor: "middle" },
+              }}
             />
             <Tooltip content={<ChartTooltip />} />
             <Legend wrapperStyle={{ fontSize: "11px", fontFamily: "DM Sans", color: "#6B6B6B" }} />
