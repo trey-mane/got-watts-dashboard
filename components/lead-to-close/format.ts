@@ -13,22 +13,3 @@ export function formatDaysLabeled(value: number | null, unit: "days" | "d"): str
   if (unit === "d") return `${n} d`;
   return `${n} ${n === "1" ? "day" : "days"}`;
 }
-
-export function formatCount(value: number | null): string {
-  if (value === null || Number.isNaN(value)) return "-";
-  return new Intl.NumberFormat("en-US").format(Math.round(value));
-}
-
-/** 80 -> "80%". 79.8 -> "79.8%". */
-export function formatPct(value: number | null): string {
-  if (value === null || Number.isNaN(value)) return "-";
-  const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`;
-}
-
-export function daysTone(value: number | null): string {
-  if (value === null) return "text-text-muted";
-  if (value <= 14) return "text-green-700";
-  if (value <= 30) return "text-text-primary";
-  return "text-brand";
-}
