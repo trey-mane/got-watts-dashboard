@@ -20,16 +20,16 @@ export const TARGETS_2027 = {
   months: [
     { month: 0, label: "Jan", budget: 21_000, maxCac: 3_500 },
     { month: 1, label: "Feb", budget: 30_000, maxCac: 3_800 },
-    { month: 2, label: "Mar", budget: 30_000, maxCac: 3_600 },
-    { month: 3, label: "Apr", budget: 40_000, maxCac: 3_400 },
-    { month: 4, label: "May", budget: 50_000, maxCac: 3_300 },
-    { month: 5, label: "Jun", budget: 50_000, maxCac: 3_200 },
-    { month: 6, label: "Jul", budget: 60_000, maxCac: 3_100 },
-    { month: 7, label: "Aug", budget: 60_000, maxCac: 3_000 },
-    { month: 8, label: "Sep", budget: 60_000, maxCac: 3_000 },
-    { month: 9, label: "Oct", budget: 60_000, maxCac: 3_200 },
-    { month: 10, label: "Nov", budget: 35_000, maxCac: 4_200 },
-    { month: 11, label: "Dec", budget: 25_000, maxCac: 4_800 },
+    { month: 2, label: "Mar", budget: 30_000, maxCac: 3_800 },
+    { month: 3, label: "Apr", budget: 40_000, maxCac: 3_800 },
+    { month: 4, label: "May", budget: 50_000, maxCac: 3_800 },
+    { month: 5, label: "Jun", budget: 50_000, maxCac: 3_800 },
+    { month: 6, label: "Jul", budget: 60_000, maxCac: 3_800 },
+    { month: 7, label: "Aug", budget: 60_000, maxCac: 3_800 },
+    { month: 8, label: "Sep", budget: 60_000, maxCac: 3_800 },
+    { month: 9, label: "Oct", budget: 60_000, maxCac: 3_800 },
+    { month: 10, label: "Nov", budget: 35_000, maxCac: 3_800 },
+    { month: 11, label: "Dec", budget: 25_000, maxCac: 3_800 },
   ],
 } as const;
 
@@ -46,7 +46,7 @@ export const GOAL_KEYS_2026 = {
   annual: "gw_goal_annual",
 } as const;
 
-/** New keys so older 2027 edits cannot override the ramped plan. */
+/** New keys so older 2027 edits cannot override the monthly budget plan. */
 export const GOAL_KEYS_2027 = {
   paidRev: "gw_2027_v2_goal_paid_rev",
   orgRev: "gw_2027_v2_goal_org_rev",
@@ -166,7 +166,7 @@ export function ltgpFromRevenue(paidRevenue: number, yieldRate: number): number 
   return paidRevenue * TARGETS_2027.grossMargin * (1 + yieldRate);
 }
 
-/** Kept for older call sites; 2027 paid targets now come from the monthly ramp. */
+/** Kept for older call sites; 2027 paid targets come from monthly budgets and max CAC. */
 export function budgetForMonths(monthIndexes: number[]): {
   budget: number;
   blendedTargetCac: number;
