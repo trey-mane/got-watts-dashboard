@@ -1041,7 +1041,7 @@ export function MarketingDashboard({ allData }: Props) {
         </div>
         <p className="text-text-muted text-[10px] font-sans mt-2">
           {(Number.isFinite(annualPct) ? annualPct : 0).toFixed(0)}% of {fmtCompact(annualGoal)} annual goal · needs {fmtCompact(annualGoal / 12)}/mo to hit
-          {is2027 ? ` · ${formatCurrency(TARGETS_2027.annualRevenue)} = ${formatNumber(TARGETS_2027.annualContracts)} × ${formatCurrency(TARGETS_2027.avgDeal)} average deal` : ""}
+          {is2027 ? ` · $${TARGETS_2027.annualRevenue.toLocaleString("en-US")} = ${formatNumber(TARGETS_2027.annualContracts)} × ${formatCurrency(TARGETS_2027.avgDeal)} average deal` : ""}
         </p>
       </div>
 
