@@ -18,7 +18,7 @@ export const TARGETS_2027 = {
     Yelp: 5_000,
   },
   months: [
-    { month: 0, label: "Jan", budget: 21_000, maxCac: 4_200 },
+    { month: 0, label: "Jan", budget: 21_000, maxCac: 3_500 },
     { month: 1, label: "Feb", budget: 30_000, maxCac: 3_800 },
     { month: 2, label: "Mar", budget: 30_000, maxCac: 3_600 },
     { month: 3, label: "Apr", budget: 40_000, maxCac: 3_400 },
