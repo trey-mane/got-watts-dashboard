@@ -50,6 +50,17 @@ const CustomTooltip = ({
 };
 
 export function RevenueLineChart({ data }: Props) {
+  if (data.length === 0) {
+    return (
+      <div className="bg-surface-card border border-surface-border rounded-2xl p-6">
+        <p className="text-text-primary text-sm font-medium mb-1">
+          Contract Value vs Install Revenue
+        </p>
+        <p className="text-text-muted text-xs">No monthly rows for this year yet.</p>
+      </div>
+    );
+  }
+
   const chartData = data.map((r) => ({
     period: r.period,
     "Contract Value": r.contractValue,

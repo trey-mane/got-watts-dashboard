@@ -10,7 +10,7 @@ export default async function MarketingPage() {
     <div>
       <SectionHeader
         title="Marketing Dashboard"
-        subtitle="Revenue · Pipeline · Cost efficiency for Got Watts Solar"
+        subtitle="Revenue, pipeline, and cost efficiency for Got Watts Solar"
       />
       <MarketingDashboard allData={allData} />
     </div>

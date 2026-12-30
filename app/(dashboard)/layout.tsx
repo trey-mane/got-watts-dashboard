@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/ui/Sidebar";
 import { TopBar } from "@/components/ui/TopBar";
 import { WelcomeQuote } from "@/components/ui/WelcomeQuote";
+import { YearProvider } from "@/components/year/YearProvider";
 
 export default async function DashboardLayout({
   children,
@@ -16,13 +17,15 @@ export default async function DashboardLayout({
   const quote = (session.user as { quote?: string })?.quote;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-surface">
-      {quote && <WelcomeQuote quote={quote} />}
-      <Sidebar />
-      <div className="flex flex-col flex-1 overflow-hidden">
-        <TopBar session={session} />
-        <main className="flex-1 overflow-y-auto p-6 lg:p-8">{children}</main>
+    <YearProvider>
+      <div className="flex h-screen overflow-hidden bg-surface">
+        {quote && <WelcomeQuote quote={quote} />}
+        <Sidebar />
+        <div className="flex flex-col flex-1 overflow-hidden">
+          <TopBar session={session} />
+          <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
+        </div>
       </div>
-    </div>
+    </YearProvider>
   );
 }

@@ -3,24 +3,39 @@
 import { useState, useMemo, useEffect } from "react";
 import { SourceRow, Source } from "@/types";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
+import { useYear } from "@/components/year/YearProvider";
+import {
+  PERIOD_LABELS,
+  Period,
+  defaultPeriodForYear,
+  filterByPeriod,
+  filterPriorPeriod,
+  filterRowsByYear,
+  getYearAnchor,
+  parsePeriodDate,
+  periodMonthIndexes,
+  periodMonths,
+  safePct,
+  safeRatio,
+} from "@/lib/year";
+import {
+  GOAL_KEYS_2026,
+  GOAL_KEYS_2027,
+  GOALS_2026,
+  TARGETS_2027,
+  budgetForMonths,
+  formatLtgp,
+  ltgpForYear,
+  scaleOrganicPlan,
+  scalePaidPlan,
+} from "@/lib/targets-2027";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const LTGP = 11626.90;
 const LOG_MAX = Math.log(41);
 const PAID_SOURCES = new Set<Source>(["Meta_Ads", "Google_Ads", "Yelp"]);
 
-type Period = "mtd" | "last" | "m2" | "m3" | "m6" | "ytd";
 type SortKey = "label" | "leads" | "contracts" | "closeRate" | "value" | "cpl" | "cac" | "ratio";
-
-const PERIOD_LABELS: Record<Period, string> = {
-  mtd:  "MTD",
-  last: "Last month",
-  m2:   "Last 2 months",
-  m3:   "Last 3 months",
-  m6:   "Last 6 months",
-  ytd:  "YTD",
-};
 
 const SOURCE_CONFIG: Partial<Record<string, { label: string; color: string }>> = {
   Google_Ads:      { label: "Google Ads", color: "#4285F4" },
@@ -40,74 +55,33 @@ const CHANNEL_KEYS: { key: Source; label: string; color: string }[] = [
   { key: "Yelp",       label: "Yelp",   color: "#D32323" },
 ];
 
-// ─── Period helpers ───────────────────────────────────────────────────────────
-
-const MONTH_MAP: Record<string, number> = {
-  jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11,
-};
-
-function parsePeriodDate(period: string): Date | null {
-  const m = period.match(/([a-z]{3})[a-z]*[\s,'\-]+(\d{2,4})/i);
-  if (!m) return null;
-  const month = MONTH_MAP[m[1].toLowerCase()];
-  if (month === undefined) return null;
-  let year = parseInt(m[2]);
-  if (year < 100) year += 2000;
-  return new Date(year, month, 1);
-}
-
-function filterByPeriod(rows: SourceRow[], period: Period): SourceRow[] {
-  const now = new Date();
-  const yr = now.getFullYear();
-  const mo = now.getMonth();
-  return rows.filter((r) => {
-    const d = parsePeriodDate(r.period);
-    if (!d) return false;
-    if (period === "mtd")  return d.getFullYear() === yr && d.getMonth() === mo;
-    if (period === "last") { const p = new Date(yr, mo - 1, 1); return d.getFullYear() === p.getFullYear() && d.getMonth() === p.getMonth(); }
-    if (period === "m2")   return d >= new Date(yr, mo - 1, 1);
-    if (period === "m3")   return d >= new Date(yr, mo - 2, 1);
-    if (period === "m6")   return d >= new Date(yr, mo - 5, 1);
-    if (period === "ytd")  return d.getFullYear() === yr;
-    return false;
-  });
-}
-
-function filterPriorPeriod(rows: SourceRow[], period: Period): SourceRow[] {
-  const now = new Date();
-  const yr = now.getFullYear();
-  const mo = now.getMonth();
-  return rows.filter((r) => {
-    const d = parsePeriodDate(r.period);
-    if (!d) return false;
-    if (period === "mtd")  { const p = new Date(yr, mo - 1, 1); return d.getFullYear() === p.getFullYear() && d.getMonth() === p.getMonth(); }
-    if (period === "last") { const p = new Date(yr, mo - 2, 1); return d.getFullYear() === p.getFullYear() && d.getMonth() === p.getMonth(); }
-    if (period === "m2")   return d >= new Date(yr, mo - 3, 1) && d < new Date(yr, mo - 1, 1);
-    if (period === "m3")   return d >= new Date(yr, mo - 5, 1) && d < new Date(yr, mo - 2, 1);
-    if (period === "m6")   return d >= new Date(yr, mo - 11, 1) && d < new Date(yr, mo - 5, 1);
-    if (period === "ytd")  return d.getFullYear() === yr - 1 && d.getMonth() <= mo;
-    return false;
-  });
-}
-
-function periodMonths(period: Period): number {
-  return { mtd: 1, last: 1, m2: 2, m3: 3, m6: 6, ytd: new Date().getMonth() + 1 }[period];
-}
-
 // ─── Formatting helpers ───────────────────────────────────────────────────────
 
 function gaugePos(ratio: number): string {
+  if (!Number.isFinite(ratio) || ratio <= 0) return "0%";
   return Math.min(95, (Math.log(ratio + 1) / LOG_MAX) * 100).toFixed(1) + "%";
 }
 
 function formatRatio(r: number): string {
+  if (!Number.isFinite(r) || r <= 0) return "-";
   return (r >= 10 ? Math.round(r) : r.toFixed(1)) + ":1";
 }
 
 function fmtCompact(n: number): string {
-  if (n >= 1_000_000) return "$" + (n / 1_000_000).toFixed(1) + "M";
-  if (n >= 1_000)     return "$" + (n / 1_000).toFixed(1) + "K";
-  return "$" + n.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  if (!Number.isFinite(n) || n === 0) return "$0";
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1_000_000) return sign + "$" + (abs / 1_000_000).toFixed(1) + "M";
+  if (abs >= 1_000)     return sign + "$" + (abs / 1_000).toFixed(1) + "K";
+  return sign + "$" + abs.toLocaleString(undefined, { maximumFractionDigits: 0 });
+}
+
+function displayMoney(n: number): string {
+  return n > 0 ? fmtCompact(n) : "-";
+}
+
+function displayCount(n: number): string {
+  return n > 0 ? formatNumber(n) : "-";
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -115,6 +89,7 @@ function fmtCompact(n: number): string {
 function DeltaBadge({ curr, prev, invert = false }: { curr: number; prev: number; invert?: boolean }) {
   if (prev === 0 || curr === 0) return null;
   const pct = ((curr - prev) / prev) * 100;
+  if (!Number.isFinite(pct)) return null;
   const up = pct >= 0;
   const good = invert ? !up : up;
   return (
@@ -145,14 +120,19 @@ function Stat({ label, value, sub, accent }: {
 function useGoal(key: string, def: number): [number, (v: number) => void] {
   const [val, setVal] = useState(def);
   useEffect(() => {
-    try { const s = localStorage.getItem(key); if (s) setVal(parseFloat(s) || def); } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    try {
+      const s = localStorage.getItem(key);
+      setVal(s ? parseFloat(s) || def : def);
+    } catch {
+      setVal(def);
+    }
+  }, [key, def]);
   function update(v: number) { setVal(v); try { localStorage.setItem(key, v.toString()); } catch {} }
   return [val, update];
 }
 
 function progColor(pct: number) {
+  if (!Number.isFinite(pct)) return "bg-surface-muted";
   return pct >= 100 ? "bg-green-500" : pct >= 70 ? "bg-brand" : pct >= 40 ? "bg-yellow-500" : "bg-red-400";
 }
 
@@ -195,13 +175,11 @@ function GoalTrack({
 
   return (
     <div className="bg-surface-card border border-surface-border rounded-2xl p-5 flex flex-col">
-      {/* Track header */}
       <div className="flex items-center gap-2 mb-2">
         <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
         <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">{trackLabel}</p>
       </div>
 
-      {/* Editable revenue goal */}
       {editing ? (
         <form onSubmit={(e) => { e.preventDefault(); saveGoal(inputVal); }} className="flex gap-2 mb-2">
           <input
@@ -227,7 +205,6 @@ function GoalTrack({
         </button>
       )}
 
-      {/* Reverse-engineered pipeline */}
       {leadsPerMonth > 0 && (
         <div className="flex items-center gap-1 text-[11px] font-sans text-text-muted mb-4 flex-wrap leading-relaxed">
           <span className="font-semibold text-text-secondary tabular-nums">{Math.ceil(leadsPerMonth).toLocaleString()} leads</span>
@@ -236,30 +213,30 @@ function GoalTrack({
           <span>→</span>
           <span className="font-semibold text-brand tabular-nums">{fmtCompact(revenueGoal)}</span>
           <span className="text-text-muted text-[10px] ml-0.5">
-            ({formatPercent(closeRatePct)} close · {fmtCompact(avgDeal)} avg deal)
+            ({formatPercent(closeRatePct)} close · {avgDeal > 0 ? fmtCompact(avgDeal) : "-"} avg deal)
           </span>
         </div>
       )}
 
-      {/* Progress rows */}
       <div className="border-t border-surface-border pt-4 flex flex-col gap-3 mt-auto">
         {months > 1 && (
           <p className="text-[10px] text-text-muted font-sans -mt-1 mb-1">Progress · target × {months} months</p>
         )}
         {rows.map(({ label, curr, target, isMoney }) => {
           const pct = target > 0 ? Math.min(100, (curr / target) * 100) : 0;
+          const safe = Number.isFinite(pct) ? pct : 0;
           return (
             <div key={label}>
               <div className="flex items-baseline justify-between mb-1">
                 <span className="text-[10px] uppercase tracking-widest text-text-muted font-sans">{label}</span>
                 <span className="text-[11px] font-sans text-text-secondary tabular-nums">
                   {isMoney ? fmtCompact(curr) : formatNumber(Math.round(curr))}
-                  <span className="text-text-muted"> / {isMoney ? fmtCompact(target) : formatNumber(Math.round(target))}</span>
-                  <span className={`ml-1.5 text-[10px] font-medium ${pct >= 70 ? "text-green-600" : "text-text-muted"}`}>{pct.toFixed(0)}%</span>
+                  <span className="text-text-muted"> / {isMoney ? fmtCompact(target) : formatNumber(Math.round(target || 0))}</span>
+                  <span className={`ml-1.5 text-[10px] font-medium ${safe >= 70 ? "text-green-600" : "text-text-muted"}`}>{safe.toFixed(0)}%</span>
                 </span>
               </div>
               <div className="h-1.5 rounded-full bg-surface-muted overflow-hidden">
-                <div className={`h-full rounded-full transition-all duration-700 ${progColor(pct)}`} style={{ width: `${pct}%` }} />
+                <div className={`h-full rounded-full transition-all duration-700 ${progColor(safe)}`} style={{ width: `${safe}%` }} />
               </div>
             </div>
           );
@@ -269,14 +246,14 @@ function GoalTrack({
   );
 }
 
-function ChannelCard({ label, color, rows }: { label: string; color: string; rows: SourceRow[] }) {
+function ChannelCard({ label, color, rows, ltgp }: { label: string; color: string; rows: SourceRow[]; ltgp: number }) {
   const leads     = rows.reduce((s, r) => s + r.leads, 0);
   const contracts = rows.reduce((s, r) => s + r.closed, 0);
   const spend     = rows.reduce((s, r) => s + r.adSpend, 0);
-  const closeRate = leads > 0 ? (contracts / leads) * 100 : 0;
-  const cpl       = leads > 0 && spend > 0 ? spend / leads : 0;
-  const cac       = contracts > 0 && spend > 0 ? spend / contracts : 0;
-  const ratio     = cac > 0 ? LTGP / cac : 0;
+  const closeRate = safePct(contracts, leads);
+  const cpl       = spend > 0 ? safeRatio(spend, leads) : 0;
+  const cac       = spend > 0 ? safeRatio(spend, contracts) : 0;
+  const ratio     = cac > 0 ? ltgp / cac : 0;
 
   const row = (lbl: string, val: string, bright = false) => (
     <div className="flex items-baseline justify-between py-1.5 border-b border-surface-border/50 last:border-0">
@@ -291,13 +268,13 @@ function ChannelCard({ label, color, rows }: { label: string; color: string; row
         <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
         <p className="text-text-primary text-sm font-medium font-sans">{label}</p>
       </div>
-      {row("Leads",            leads     > 0 ? formatNumber(leads)                 : "—")}
-      {row("Contracts signed", contracts > 0 ? formatNumber(contracts)             : "—")}
-      {row("Close rate",       closeRate > 0 ? formatPercent(closeRate)            : "—")}
-      {row("Ad spend",         spend     > 0 ? fmtCompact(spend)                  : "—")}
-      {row("CPL",              cpl       > 0 ? formatCurrency(Math.round(cpl))    : "—")}
-      {row("CAC",              cac       > 0 ? formatCurrency(Math.round(cac))    : "—")}
-      {row("LTGP : CAC",       ratio     > 0 ? formatRatio(ratio)                 : "—", true)}
+      {row("Leads",            leads     > 0 ? formatNumber(leads)                 : "-")}
+      {row("Contracts signed", contracts > 0 ? formatNumber(contracts)             : "-")}
+      {row("Close rate",       closeRate > 0 ? formatPercent(closeRate)            : "-")}
+      {row("Ad spend",         spend     > 0 ? fmtCompact(spend)                  : "-")}
+      {row("CPL",              cpl       > 0 ? formatCurrency(Math.round(cpl))    : "-")}
+      {row("CAC",              cac       > 0 ? formatCurrency(Math.round(cac))    : "-")}
+      {row("LTGP : CAC",       ratio     > 0 ? formatRatio(ratio)                 : "-", true)}
 
       <div className="mt-3 pt-3 border-t border-surface-border/50">
         {ratio > 0 ? (
@@ -334,31 +311,55 @@ interface Props {
 type SortDir = "asc" | "desc";
 
 export function MarketingDashboard({ allData }: Props) {
-  const [period, setPeriod]   = useState<Period>("mtd");
+  const { year } = useYear();
+  const is2027 = year === 2027;
+  const ltgp = ltgpForYear(year);
+  const ltgpLabel = formatLtgp(year);
+
+  const [period, setPeriod]   = useState<Period>(() => defaultPeriodForYear(year));
   const [sortKey, setSortKey] = useState<SortKey>("value");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
-  // Goal targets — stored in localStorage, editable inline
-  const [goalPaidRev,   setGoalPaidRev]   = useGoal("gw_goal_paid_rev",   1_000_000);
-  const [goalOrgRev,    setGoalOrgRev]    = useGoal("gw_goal_org_rev",    1_200_000);
-  const [goalAnnual,    setGoalAnnual]    = useGoal("gw_goal_annual",    25_000_000);
+  useEffect(() => {
+    setPeriod(defaultPeriodForYear(year));
+  }, [year]);
 
-  // ── Period-filtered data ──
+  const goalKeys = is2027 ? GOAL_KEYS_2027 : GOAL_KEYS_2026;
+  const [goalPaidRev, setGoalPaidRev] = useGoal(
+    goalKeys.paidRev,
+    is2027 ? TARGETS_2027.paid.revenuePerMonth : GOALS_2026.paidRevenuePerMonth
+  );
+  const [goalOrgRev, setGoalOrgRev] = useGoal(
+    goalKeys.orgRev,
+    is2027 ? TARGETS_2027.organic.revenuePerMonth : GOALS_2026.organicRevenuePerMonth
+  );
+  const [goalAnnual, setGoalAnnual] = useGoal(
+    goalKeys.annual,
+    is2027 ? TARGETS_2027.annualRevenue : GOALS_2026.annualRevenue
+  );
+
+  const yearData = useMemo<Record<string, SourceRow[]>>(() => {
+    const out: Record<string, SourceRow[]> = {};
+    for (const [k, rows] of Object.entries(allData)) out[k] = filterRowsByYear(rows, year);
+    return out;
+  }, [allData, year]);
+
   const filtered = useMemo<Record<string, SourceRow[]>>(() => {
     const out: Record<string, SourceRow[]> = {};
-    for (const [k, rows] of Object.entries(allData)) out[k] = filterByPeriod(rows, period);
+    for (const [k, rows] of Object.entries(yearData)) out[k] = filterByPeriod(rows, period, year);
     return out;
-  }, [allData, period]);
+  }, [yearData, period, year]);
 
   const priorFiltered = useMemo<Record<string, SourceRow[]>>(() => {
     const out: Record<string, SourceRow[]> = {};
-    for (const [k, rows] of Object.entries(allData)) out[k] = filterPriorPeriod(rows, period);
+    for (const [k, rows] of Object.entries(allData)) out[k] = filterPriorPeriod(rows, period, year);
     return out;
-  }, [allData, period]);
+  }, [allData, period, year]);
 
-  const months = periodMonths(period);
+  const months = periodMonths(period, year);
+  const anchor = getYearAnchor(year);
+  const selectedMonthIndexes = periodMonthIndexes(period, year);
 
-  // ── Aggregates ──
   const allRows  = useMemo(() => Object.values(filtered).flat(), [filtered]);
   const priorRows = useMemo(() => Object.values(priorFiltered).flat(), [priorFiltered]);
   const paidRows      = useMemo(() => CHANNEL_KEYS.flatMap((ch) => filtered[ch.key]      ?? []), [filtered]);
@@ -368,12 +369,13 @@ export function MarketingDashboard({ allData }: Props) {
     [filtered]
   );
 
-  // YTD 2026 baseline — used to derive close rates & avg deal sizes for goal math
   const baseline = useMemo(() => {
-    const yr = new Date().getFullYear();
     const paid: SourceRow[] = [], org: SourceRow[] = [];
     for (const [k, rows] of Object.entries(allData)) {
-      const ytd = rows.filter(r => { const d = parsePeriodDate(r.period); return d && d.getFullYear() === yr; });
+      const ytd = rows.filter((r) => {
+        const d = parsePeriodDate(r.period);
+        return d && d.getFullYear() === year && d.getMonth() <= anchor.month;
+      });
       (PAID_SOURCES.has(k as Source) ? paid : org).push(...ytd);
     }
     const pContracts = paid.reduce((s, r) => s + r.closed, 0);
@@ -384,60 +386,103 @@ export function MarketingDashboard({ allData }: Props) {
     const oValue     = org.reduce((s, r) => s + r.contractValue, 0);
     const allContracts = pContracts + oContracts;
     const allValue     = pValue + oValue;
-    const moElapsed    = new Date().getMonth() + 1; // Jan=1
     return {
-      paidCloseRate:  pLeads     > 0 ? pContracts / pLeads     : 0,
-      orgCloseRate:   oLeads     > 0 ? oContracts / oLeads     : 0,
-      paidAvgDeal:    pContracts > 0 ? pValue     / pContracts : 0,
-      orgAvgDeal:     oContracts > 0 ? oValue     / oContracts : 0,
-      blendedAvgDeal: allContracts > 0 ? allValue / allContracts : 0,
+      paidCloseRate:  safeRatio(pContracts, pLeads),
+      orgCloseRate:   safeRatio(oContracts, oLeads),
+      paidAvgDeal:    safeRatio(pValue, pContracts),
+      orgAvgDeal:     safeRatio(oValue, oContracts),
+      blendedAvgDeal: safeRatio(allValue, allContracts),
       ytdValue: allValue,
-      moElapsed,
+      ytdContracts: allContracts,
+      ytdReferralContracts: (allData.Referrals ?? [])
+        .filter((r) => {
+          const d = parsePeriodDate(r.period);
+          return d && d.getFullYear() === year && d.getMonth() <= anchor.month;
+        })
+        .reduce((s, r) => s + r.closed, 0),
+      moElapsed: anchor.monthsElapsed,
     };
+  }, [allData, year, anchor.month, anchor.monthsElapsed]);
+
+  const organic2026CloseRate = useMemo(() => {
+    let leads = 0, closed = 0;
+    for (const [k, rows] of Object.entries(allData)) {
+      if (PAID_SOURCES.has(k as Source)) continue;
+      for (const r of rows) {
+        const d = parsePeriodDate(r.period);
+        if (d && d.getFullYear() === 2026) {
+          leads += r.leads;
+          closed += r.closed;
+        }
+      }
+    }
+    return safeRatio(closed, leads);
   }, [allData]);
 
-  // Current period
   const totalLeads         = allRows.reduce((s, r) => s + r.leads, 0);
   const totalContracts     = allRows.reduce((s, r) => s + r.closed, 0);
-  const closeRate          = totalLeads > 0 ? (totalContracts / totalLeads) * 100 : 0;
+  const closeRate          = safePct(totalContracts, totalLeads);
   const totalContractValue = allRows.reduce((s, r) => s + r.contractValue, 0);
   const paidAdSpend        = paidRows.reduce((s, r) => s + r.adSpend, 0);
   const paidLeads          = paidRows.reduce((s, r) => s + r.leads, 0);
   const paidContracts      = paidRows.reduce((s, r) => s + r.closed, 0);
-  const cpl                = paidLeads > 0 && paidAdSpend > 0 ? paidAdSpend / paidLeads : 0;
-  const cac                = paidContracts > 0 && paidAdSpend > 0 ? paidAdSpend / paidContracts : 0;
-  const cacLtgpRatio       = cac > 0 ? LTGP / cac : 0;
+  const cpl                = paidAdSpend > 0 ? safeRatio(paidAdSpend, paidLeads) : 0;
+  const cac                = paidAdSpend > 0 ? safeRatio(paidAdSpend, paidContracts) : 0;
+  const cacLtgpRatio       = cac > 0 ? ltgp / cac : 0;
 
-  // Current period paid/organic value split (for goal progress)
   const paidValue = paidRows.reduce((s, r) => s + r.contractValue, 0);
   const orgLeads  = organicRows.reduce((s, r) => s + r.leads, 0);
   const orgContracts = organicRows.reduce((s, r) => s + r.closed, 0);
   const orgValue     = organicRows.reduce((s, r) => s + r.contractValue, 0);
 
-  // Reverse-engineer monthly lead/contract targets from revenue goals + YTD rates
-  const paidAvgDeal = baseline.paidAvgDeal > 0 ? baseline.paidAvgDeal : baseline.blendedAvgDeal;
-  const orgAvgDeal  = baseline.orgAvgDeal  > 0 ? baseline.orgAvgDeal  : baseline.blendedAvgDeal;
-  const paidContractsPerMo = paidAvgDeal > 0 ? goalPaidRev / paidAvgDeal : 0;
-  const paidLeadsPerMo     = baseline.paidCloseRate > 0 ? paidContractsPerMo / baseline.paidCloseRate : 0;
-  const orgContractsPerMo  = orgAvgDeal  > 0 ? goalOrgRev  / orgAvgDeal  : 0;
-  const orgLeadsPerMo      = baseline.orgCloseRate  > 0 ? orgContractsPerMo  / baseline.orgCloseRate  : 0;
+  const paidPlan = is2027 ? scalePaidPlan(goalPaidRev) : null;
+  const orgPlan = is2027 ? scaleOrganicPlan(goalOrgRev) : null;
 
-  // Annual run rate from YTD contract value
+  const paidAvgDeal = is2027
+    ? TARGETS_2027.avgDeal
+    : (baseline.paidAvgDeal > 0 ? baseline.paidAvgDeal : baseline.blendedAvgDeal);
+  const orgAvgDeal  = is2027
+    ? TARGETS_2027.avgDeal
+    : (baseline.orgAvgDeal  > 0 ? baseline.orgAvgDeal  : baseline.blendedAvgDeal);
+
+  const paidContractsPerMo = is2027
+    ? (paidPlan?.contractsPerMonth ?? 0)
+    : (paidAvgDeal > 0 ? goalPaidRev / paidAvgDeal : 0);
+  const paidLeadsPerMo = is2027
+    ? (paidPlan?.leadsPerMonth ?? 0)
+    : (baseline.paidCloseRate > 0 ? paidContractsPerMo / baseline.paidCloseRate : 0);
+  const orgContractsPerMo = is2027
+    ? (orgPlan?.contractsPerMonth ?? 0)
+    : (orgAvgDeal > 0 ? goalOrgRev / orgAvgDeal : 0);
+  const orgLeadsPerMo = is2027
+    ? (organic2026CloseRate > 0 ? orgContractsPerMo / organic2026CloseRate : 0)
+    : (baseline.orgCloseRate > 0 ? orgContractsPerMo / baseline.orgCloseRate : 0);
+
+  const paidCloseDisplay = is2027 ? TARGETS_2027.paid.closeRate * 100 : baseline.paidCloseRate * 100;
+  const orgCloseDisplay = is2027 ? organic2026CloseRate * 100 : baseline.orgCloseRate * 100;
+
   const monthlyRunRate = baseline.moElapsed > 0 ? baseline.ytdValue / baseline.moElapsed : 0;
   const annualPace     = monthlyRunRate * 12;
+  const contractPace   = baseline.moElapsed > 0 ? (baseline.ytdContracts / baseline.moElapsed) * 12 : 0;
+  const contractProgress = TARGETS_2027.annualContracts > 0
+    ? (baseline.ytdContracts / TARGETS_2027.annualContracts) * 100
+    : 0;
+  const referralYield = safeRatio(baseline.ytdReferralContracts, baseline.ytdContracts);
+  const annualPct = goalAnnual > 0 ? (annualPace / goalAnnual) * 100 : 0;
 
-  // Prior period (for deltas)
+  const budgetPlan = is2027 ? budgetForMonths(selectedMonthIndexes) : null;
+  const showJanuarySplit = is2027 && selectedMonthIndexes.includes(0);
+
   const priorLeads         = priorRows.reduce((s, r) => s + r.leads, 0);
   const priorContracts     = priorRows.reduce((s, r) => s + r.closed, 0);
-  const priorCloseRate     = priorLeads > 0 ? (priorContracts / priorLeads) * 100 : 0;
+  const priorCloseRate     = safePct(priorContracts, priorLeads);
   const priorValue         = priorRows.reduce((s, r) => s + r.contractValue, 0);
   const priorPaidAdSpend   = priorPaidRows.reduce((s, r) => s + r.adSpend, 0);
   const priorPaidLeads     = priorPaidRows.reduce((s, r) => s + r.leads, 0);
   const priorPaidContracts = priorPaidRows.reduce((s, r) => s + r.closed, 0);
-  const priorCpl           = priorPaidLeads > 0 && priorPaidAdSpend > 0 ? priorPaidAdSpend / priorPaidLeads : 0;
-  const priorCac           = priorPaidContracts > 0 && priorPaidAdSpend > 0 ? priorPaidAdSpend / priorPaidContracts : 0;
+  const priorCpl           = priorPaidAdSpend > 0 ? safeRatio(priorPaidAdSpend, priorPaidLeads) : 0;
+  const priorCac           = priorPaidAdSpend > 0 ? safeRatio(priorPaidAdSpend, priorPaidContracts) : 0;
 
-  // ── Source breakdowns ──
   const sourceLeads = useMemo(() =>
     Object.entries(filtered)
       .map(([key, rows]) => ({ key, label: SOURCE_CONFIG[key]?.label ?? key, color: SOURCE_CONFIG[key]?.color ?? "#888", leads: rows.reduce((s, r) => s + r.leads, 0) }))
@@ -454,7 +499,6 @@ export function MarketingDashboard({ allData }: Props) {
   );
   const maxRevenue = sourceRevenue[0]?.value ?? 1;
 
-  // ── Efficiency table rows ──
   const tableRows = useMemo(() => {
     return Object.entries(filtered)
       .map(([key, rows]) => {
@@ -463,14 +507,14 @@ export function MarketingDashboard({ allData }: Props) {
         const spend     = rows.reduce((s, r) => s + r.adSpend, 0);
         const value     = rows.reduce((s, r) => s + r.contractValue, 0);
         const isPaid    = PAID_SOURCES.has(key as Source);
-        const closeRate = leads > 0 ? (contracts / leads) * 100 : 0;
-        const cpl       = isPaid && leads > 0 && spend > 0 ? spend / leads : 0;
-        const cac       = isPaid && contracts > 0 && spend > 0 ? spend / contracts : 0;
-        const ratio     = cac > 0 ? LTGP / cac : 0;
+        const closeRate = safePct(contracts, leads);
+        const cpl       = isPaid && spend > 0 ? safeRatio(spend, leads) : 0;
+        const cac       = isPaid && spend > 0 ? safeRatio(spend, contracts) : 0;
+        const ratio     = cac > 0 ? ltgp / cac : 0;
         return { key, label: SOURCE_CONFIG[key]?.label ?? key, color: SOURCE_CONFIG[key]?.color ?? "#888", isPaid, leads, contracts, closeRate, value, cpl, cac, ratio };
       })
       .filter((r) => r.leads > 0 || r.value > 0);
-  }, [filtered]);
+  }, [filtered, ltgp]);
 
   const sortedRows = useMemo(() => {
     return [...tableRows].sort((a, b) => {
@@ -509,9 +553,28 @@ export function MarketingDashboard({ allData }: Props) {
     );
   }
 
+  const yearHasData = Object.values(yearData).flat().some(
+    (r) => r.leads > 0 || r.contractValue > 0 || r.grossSales > 0 || r.adSpend > 0
+  );
+
   return (
     <div>
-      {/* ── Period tabs ── */}
+      <p className="text-text-muted text-xs font-sans mb-6">
+        {anchor.isComplete
+          ? `${year} full year`
+          : anchor.isFuture
+          ? `${year} starts in January`
+          : `${year} year to date`}
+      </p>
+
+      {!yearHasData && (
+        <div className="bg-surface-card border border-surface-border rounded-2xl p-5 mb-6">
+          <p className="text-text-secondary text-sm font-sans">
+            No {year} tracker rows with activity yet. Goals and budgets below still use the {year} plan.
+          </p>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2 mb-8">
         {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
           <button
@@ -528,7 +591,40 @@ export function MarketingDashboard({ allData }: Props) {
         ))}
       </div>
 
-      {/* ── Revenue KPIs ── */}
+      {is2027 && (
+        <div className="bg-surface-card border border-brand/30 rounded-2xl px-5 py-5 mb-6">
+          <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-2">2027 contract goal</p>
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+            <div>
+              <p className="text-4xl font-bold text-brand tabular-nums leading-none">
+                {formatNumber(baseline.ytdContracts)}
+                <span className="text-text-muted text-lg font-medium"> / {formatNumber(TARGETS_2027.annualContracts)}</span>
+              </p>
+              <p className="text-text-muted text-[11px] font-sans mt-2">
+                Contracts signed year to date · about {Math.round(TARGETS_2027.annualContracts / 12)} per month
+              </p>
+            </div>
+            <div className="border-l border-surface-border pl-4">
+              <p className="text-sm font-medium text-text-primary tabular-nums font-sans">
+                {Number.isFinite(contractPace) ? formatNumber(Math.round(contractPace)) : "0"}/yr pace
+              </p>
+              <p className="text-text-muted text-[11px] font-sans mt-1">
+                {baseline.moElapsed} {baseline.moElapsed === 1 ? "month" : "months"} elapsed
+              </p>
+            </div>
+          </div>
+          <div className="h-2 rounded-full bg-surface-muted overflow-hidden mt-4">
+            <div
+              className={`h-full rounded-full transition-all duration-700 ${progColor(contractProgress)}`}
+              style={{ width: `${Math.min(100, Number.isFinite(contractProgress) ? contractProgress : 0)}%` }}
+            />
+          </div>
+          <p className="text-text-muted text-[10px] font-sans mt-2">
+            {(Number.isFinite(contractProgress) ? contractProgress : 0).toFixed(0)}% of {formatNumber(TARGETS_2027.annualContracts)} contracts
+          </p>
+        </div>
+      )}
+
       <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-3">Revenue</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <div className="bg-surface-card border border-surface-border rounded-2xl px-5 py-5">
@@ -537,7 +633,7 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={totalContractValue} prev={priorValue} />
           </div>
           <p className="text-4xl font-bold text-brand tabular-nums leading-none">
-            {totalContractValue > 0 ? fmtCompact(totalContractValue) : "—"}
+            {displayMoney(totalContractValue)}
           </p>
           <p className="text-text-muted text-[11px] font-sans mt-2">Signed deals · committed revenue</p>
         </div>
@@ -547,13 +643,12 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={paidAdSpend} prev={priorPaidAdSpend} invert />
           </div>
           <p className="text-4xl font-bold text-text-primary tabular-nums leading-none">
-            {paidAdSpend > 0 ? fmtCompact(paidAdSpend) : "—"}
+            {displayMoney(paidAdSpend)}
           </p>
           <p className="text-text-muted text-[11px] font-sans mt-2">Meta · Google · Yelp</p>
         </div>
       </div>
 
-      {/* ── Pipeline KPIs ── */}
       <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-3">Pipeline</p>
       <div className="grid grid-cols-3 gap-4 mb-8">
         <div className="bg-surface-card border border-surface-border rounded-2xl px-4 py-4">
@@ -562,7 +657,7 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={totalLeads} prev={priorLeads} />
           </div>
           <p className="text-2xl font-bold text-text-primary tabular-nums leading-none">
-            {totalLeads > 0 ? formatNumber(totalLeads) : "—"}
+            {displayCount(totalLeads)}
           </p>
         </div>
         <div className="bg-surface-card border border-surface-border rounded-2xl px-4 py-4">
@@ -571,7 +666,7 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={totalContracts} prev={priorContracts} />
           </div>
           <p className="text-2xl font-bold text-brand tabular-nums leading-none">
-            {totalContracts > 0 ? formatNumber(totalContracts) : "—"}
+            {displayCount(totalContracts)}
           </p>
           <p className="text-text-muted text-[11px] font-sans mt-1.5">All sources</p>
         </div>
@@ -581,18 +676,16 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={closeRate} prev={priorCloseRate} />
           </div>
           <p className="text-2xl font-bold text-brand tabular-nums leading-none">
-            {closeRate > 0 ? formatPercent(closeRate) : "—"}
+            {closeRate > 0 ? formatPercent(closeRate) : "-"}
           </p>
         </div>
       </div>
 
-      {/* ── Conversion funnel ── */}
       {totalLeads > 0 && (
         <>
           <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-3">Conversion funnel</p>
           <div className="bg-surface-card border border-surface-border rounded-2xl p-5 mb-8">
             <div className="flex flex-col gap-1">
-              {/* Step 1: Leads */}
               <div className="flex items-center gap-4">
                 <div className="w-28 flex-shrink-0 text-right">
                   <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Leads</p>
@@ -603,18 +696,16 @@ export function MarketingDashboard({ allData }: Props) {
                 </div>
               </div>
 
-              {/* Conversion rate arrow */}
               <div className="flex items-center gap-4 py-1">
                 <div className="w-28 flex-shrink-0" />
                 <div className="flex-1 flex items-center gap-2 pl-3">
                   <div className="w-px h-5 bg-surface-border" />
                   <span className="text-text-muted text-[10px] font-sans">
-                    {closeRate > 0 ? `${formatPercent(closeRate)} close rate` : "—"}
+                    {closeRate > 0 ? `${formatPercent(closeRate)} close rate` : "-"}
                   </span>
                 </div>
               </div>
 
-              {/* Step 2: Contracts */}
               <div className="flex items-center gap-4">
                 <div className="w-28 flex-shrink-0 text-right">
                   <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Contracts</p>
@@ -628,23 +719,21 @@ export function MarketingDashboard({ allData }: Props) {
                 </div>
               </div>
 
-              {/* LTGP arrow */}
               <div className="flex items-center gap-4 py-1">
                 <div className="w-28 flex-shrink-0" />
                 <div className="flex-1 flex items-center gap-2 pl-3">
                   <div className="w-px h-5 bg-surface-border" />
                   <span className="text-text-muted text-[10px] font-sans">
-                    × ${LTGP.toLocaleString()} LTGP · avg deal {totalContracts > 0 && totalContractValue > 0 ? fmtCompact(totalContractValue / totalContracts) : "—"}
+                    × {ltgpLabel} LTGP · avg deal {totalContracts > 0 && totalContractValue > 0 ? fmtCompact(totalContractValue / totalContracts) : "-"}
                   </span>
                 </div>
               </div>
 
-              {/* Step 3: Pipeline value */}
               <div className="flex items-center gap-4">
                 <div className="w-28 flex-shrink-0 text-right">
                   <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Value</p>
                   <p className="text-brand text-lg font-bold tabular-nums font-sans">
-                    {totalContractValue > 0 ? fmtCompact(totalContractValue) : "—"}
+                    {totalContractValue > 0 ? fmtCompact(totalContractValue) : "-"}
                   </p>
                 </div>
                 <div className="flex-1 h-8 rounded-lg bg-surface-muted overflow-hidden">
@@ -662,14 +751,17 @@ export function MarketingDashboard({ allData }: Props) {
         </>
       )}
 
-      {/* ── Goals ── */}
-      <div className="flex items-baseline justify-between mb-3">
+      <div className="flex items-baseline justify-between mb-3 gap-3 flex-wrap">
         <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Goals</p>
-        {(baseline.paidCloseRate > 0 || baseline.orgCloseRate > 0) && (
+        {is2027 ? (
           <p className="text-text-muted text-[10px] font-sans">
-            YTD data · paid close {formatPercent(baseline.paidCloseRate * 100)} · organic close {formatPercent(baseline.orgCloseRate * 100)} · blended avg deal {fmtCompact(baseline.blendedAvgDeal)}
+            2027 plan · paid close {formatPercent(paidCloseDisplay)} · organic leads from 2026 close {organic2026CloseRate > 0 ? formatPercent(orgCloseDisplay) : "-"}
           </p>
-        )}
+        ) : (baseline.paidCloseRate > 0 || baseline.orgCloseRate > 0) ? (
+          <p className="text-text-muted text-[10px] font-sans">
+            YTD data · paid close {formatPercent(baseline.paidCloseRate * 100)} · organic close {formatPercent(baseline.orgCloseRate * 100)} · blended avg deal {baseline.blendedAvgDeal > 0 ? fmtCompact(baseline.blendedAvgDeal) : "-"}
+          </p>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -684,7 +776,7 @@ export function MarketingDashboard({ allData }: Props) {
           currLeads={paidLeads}
           currContracts={paidContracts}
           currValue={paidValue}
-          closeRatePct={baseline.paidCloseRate * 100}
+          closeRatePct={paidCloseDisplay}
           avgDeal={paidAvgDeal}
         />
         <GoalTrack
@@ -698,18 +790,67 @@ export function MarketingDashboard({ allData }: Props) {
           currLeads={orgLeads}
           currContracts={orgContracts}
           currValue={orgValue}
-          closeRatePct={baseline.orgCloseRate * 100}
+          closeRatePct={orgCloseDisplay}
           avgDeal={orgAvgDeal}
         />
       </div>
 
-      {/* Annual pace */}
+      {is2027 && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+          <div className="bg-surface-card border border-surface-border rounded-2xl p-5">
+            <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-2">Referral yield</p>
+            <p className="text-3xl font-bold text-brand tabular-nums font-sans">
+              {baseline.ytdContracts > 0 ? formatPercent(referralYield * 100) : "-"}
+            </p>
+            <p className="text-text-muted text-[11px] font-sans mt-2">
+              Closed referrals / total contracts year to date · target {formatPercent(TARGETS_2027.referralYieldTarget * 100)}
+            </p>
+            <div className="h-1.5 rounded-full bg-surface-muted overflow-hidden mt-3">
+              <div
+                className={`h-full rounded-full ${progColor(safePct(referralYield, TARGETS_2027.referralYieldTarget))}`}
+                style={{ width: `${Math.min(100, safePct(referralYield, TARGETS_2027.referralYieldTarget))}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="bg-surface-card border border-surface-border rounded-2xl p-5">
+            <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-2">Paid ad budget</p>
+            <div className="flex flex-wrap gap-6">
+              <div>
+                <p className="text-2xl font-bold text-text-primary tabular-nums font-sans">
+                  {displayMoney(paidAdSpend)}
+                </p>
+                <p className="text-text-muted text-[11px] font-sans mt-1">
+                  Actual spend vs {budgetPlan && budgetPlan.budget > 0 ? fmtCompact(budgetPlan.budget) : "-"} budget
+                </p>
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-text-primary tabular-nums font-sans">
+                  {cac > 0 ? formatCurrency(Math.round(cac)) : "-"}
+                </p>
+                <p className="text-text-muted text-[11px] font-sans mt-1">
+                  Ad-only CAC vs {budgetPlan && budgetPlan.blendedTargetCac > 0 ? formatCurrency(Math.round(budgetPlan.blendedTargetCac)) : "-"} target
+                </p>
+              </div>
+            </div>
+            {showJanuarySplit && (
+              <p className="text-text-muted text-[11px] font-sans mt-3">
+                January channel split: Meta {fmtCompact(TARGETS_2027.januaryChannelBudget.Meta_Ads)} · Google {fmtCompact(TARGETS_2027.januaryChannelBudget.Google_Ads)} · Yelp {fmtCompact(TARGETS_2027.januaryChannelBudget.Yelp)}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="bg-surface-card border border-surface-border rounded-2xl p-5 mb-8">
         <div className="flex items-start justify-between mb-1">
           <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Annual revenue</p>
           <button
             onClick={() => {
-              const raw = window.prompt("Annual revenue goal (e.g. 25000000 or 25M):", goalAnnual.toString());
+              const raw = window.prompt(
+                is2027 ? "Annual revenue goal (e.g. 35800000 or 35.8M):" : "Annual revenue goal (e.g. 25000000 or 25M):",
+                goalAnnual.toString()
+              );
               if (raw) {
                 const cleaned = raw.replace(/[$,\s]/g, "");
                 const v = cleaned.endsWith("M") || cleaned.endsWith("m") ? parseFloat(cleaned) * 1_000_000 : parseFloat(cleaned);
@@ -728,7 +869,7 @@ export function MarketingDashboard({ allData }: Props) {
           <div>
             <p className="text-3xl font-bold text-brand tabular-nums font-sans">{fmtCompact(annualPace)}<span className="text-text-muted text-base font-normal">/yr pace</span></p>
             <p className="text-text-muted text-[11px] font-sans mt-1">
-              {fmtCompact(monthlyRunRate)}/mo run rate · {baseline.moElapsed} months of YTD data
+              {fmtCompact(monthlyRunRate)}/mo run rate · {baseline.moElapsed} {baseline.moElapsed === 1 ? "month" : "months"} of {anchor.isComplete ? "full-year" : "YTD"} data
             </p>
           </div>
           <div className="border-l border-surface-border pl-4">
@@ -737,23 +878,23 @@ export function MarketingDashboard({ allData }: Props) {
             }}>
               {annualPace >= goalAnnual
                 ? `↑ ${fmtCompact(annualPace - goalAnnual)} ahead`
-                : `↓ ${fmtCompact(goalAnnual - annualPace)} behind`}
+                : `↓ ${fmtCompact(Math.max(0, goalAnnual - annualPace))} behind`}
             </p>
             <p className="text-text-muted text-[11px] font-sans">vs {fmtCompact(goalAnnual)} target</p>
           </div>
         </div>
         <div className="h-2 rounded-full bg-surface-muted overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-700 ${progColor(annualPace / goalAnnual * 100)}`}
-            style={{ width: `${Math.min(100, (annualPace / goalAnnual) * 100)}%` }}
+            className={`h-full rounded-full transition-all duration-700 ${progColor(annualPct)}`}
+            style={{ width: `${Math.min(100, Number.isFinite(annualPct) ? annualPct : 0)}%` }}
           />
         </div>
         <p className="text-text-muted text-[10px] font-sans mt-2">
-          {((annualPace / goalAnnual) * 100).toFixed(0)}% of {fmtCompact(goalAnnual)} annual goal · needs {fmtCompact(goalAnnual / 12)}/mo to hit
+          {(Number.isFinite(annualPct) ? annualPct : 0).toFixed(0)}% of {fmtCompact(goalAnnual)} annual goal · needs {fmtCompact(goalAnnual / 12)}/mo to hit
+          {is2027 ? ` · ${fmtCompact(TARGETS_2027.annualRevenue)} = ${formatNumber(TARGETS_2027.annualContracts)} × ${formatCurrency(TARGETS_2027.avgDeal)} average deal` : ""}
         </p>
       </div>
 
-      {/* ── Source breakdowns ── */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
         {sourceLeads.length > 0 && (
           <div className="bg-surface-card border border-surface-border rounded-2xl p-5">
@@ -789,7 +930,6 @@ export function MarketingDashboard({ allData }: Props) {
         )}
       </div>
 
-      {/* ── Optimization signals ── */}
       <div className="flex items-baseline gap-2 mb-3">
         <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Optimization signals</p>
         <p className="text-text-muted text-[10px] font-sans">· paid channels only</p>
@@ -801,7 +941,7 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={cpl} prev={priorCpl} invert />
           </div>
           <p className="text-2xl font-bold text-text-primary tabular-nums leading-none">
-            {cpl > 0 ? formatCurrency(Math.round(cpl)) : "—"}
+            {cpl > 0 ? formatCurrency(Math.round(cpl)) : "-"}
           </p>
           <p className="text-text-muted text-[11px] font-sans mt-1.5">Paid ad spend ÷ paid leads</p>
         </div>
@@ -811,21 +951,20 @@ export function MarketingDashboard({ allData }: Props) {
             <DeltaBadge curr={cac} prev={priorCac} invert />
           </div>
           <p className="text-2xl font-bold text-text-primary tabular-nums leading-none">
-            {cac > 0 ? formatCurrency(Math.round(cac)) : "—"}
+            {cac > 0 ? formatCurrency(Math.round(cac)) : "-"}
           </p>
           <p className="text-text-muted text-[11px] font-sans mt-1.5">Paid ad spend ÷ paid contracts</p>
         </div>
-        <Stat label="Close rate" value={closeRate > 0 ? formatPercent(closeRate) : "—"} sub="All sources" accent />
+        <Stat label="Close rate" value={closeRate > 0 ? formatPercent(closeRate) : "-"} sub="All sources" accent />
       </div>
 
-      {/* ── LTGP:CAC Gauge ── */}
       <div className="bg-surface-card border border-surface-border rounded-2xl p-5 mb-8">
-        <div className="flex items-baseline gap-3 mb-1">
+        <div className="flex items-baseline gap-3 mb-1 flex-wrap">
           <p className="text-text-secondary text-xs font-medium font-sans">Paid LTGP : CAC</p>
-          <p className="text-text-muted text-[11px] font-sans">$11,626.90 lifetime gross profit per customer</p>
+          <p className="text-text-muted text-[11px] font-sans">{ltgpLabel} lifetime gross profit per customer</p>
         </div>
         <p className="text-3xl font-bold text-brand tabular-nums mb-4 leading-none">
-          {cacLtgpRatio > 0 ? formatRatio(cacLtgpRatio) : "—"}
+          {cacLtgpRatio > 0 ? formatRatio(cacLtgpRatio) : "-"}
         </p>
         {cacLtgpRatio > 0 && (
           <>
@@ -840,9 +979,9 @@ export function MarketingDashboard({ allData }: Props) {
             </div>
             <div className="flex gap-4 flex-wrap">
               {[
-                { color: "#ef4444", label: "< 1:1 — losing money" },
-                { color: "#eab308", label: "1–3:1 — won't scale" },
-                { color: "#22c55e", label: "3:1+ — takes off" },
+                { color: "#ef4444", label: "< 1:1, losing money" },
+                { color: "#eab308", label: "1-3:1, will not scale" },
+                { color: "#22c55e", label: "3:1+, takes off" },
               ].map((l) => (
                 <div key={l.label} className="flex items-center gap-1.5">
                   <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: l.color }} />
@@ -854,7 +993,6 @@ export function MarketingDashboard({ allData }: Props) {
         )}
       </div>
 
-      {/* ── Source efficiency table ── */}
       {sortedRows.length > 0 && (
         <>
           <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-3">Source efficiency</p>
@@ -881,18 +1019,18 @@ export function MarketingDashboard({ allData }: Props) {
                         <span className="text-text-primary text-xs font-medium">{r.label}</span>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.leads > 0 ? formatNumber(r.leads) : "—"}</td>
-                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.contracts > 0 ? formatNumber(r.contracts) : "—"}</td>
-                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.closeRate > 0 ? formatPercent(r.closeRate) : "—"}</td>
-                    <td className="px-3 py-2.5 text-brand text-xs font-medium tabular-nums">{r.value > 0 ? fmtCompact(r.value) : "—"}</td>
-                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.cpl > 0 ? formatCurrency(Math.round(r.cpl)) : "—"}</td>
-                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.cac > 0 ? formatCurrency(Math.round(r.cac)) : "—"}</td>
+                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.leads > 0 ? formatNumber(r.leads) : "-"}</td>
+                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.contracts > 0 ? formatNumber(r.contracts) : "-"}</td>
+                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.closeRate > 0 ? formatPercent(r.closeRate) : "-"}</td>
+                    <td className="px-3 py-2.5 text-brand text-xs font-medium tabular-nums">{r.value > 0 ? fmtCompact(r.value) : "-"}</td>
+                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.cpl > 0 ? formatCurrency(Math.round(r.cpl)) : "-"}</td>
+                    <td className="px-3 py-2.5 text-text-secondary text-xs tabular-nums">{r.cac > 0 ? formatCurrency(Math.round(r.cac)) : "-"}</td>
                     <td className="px-3 py-2.5 text-xs tabular-nums">
                       {r.ratio > 0 ? (
                         <span className={`font-medium ${r.ratio >= 3 ? "text-green-600" : r.ratio >= 1 ? "text-yellow-600" : "text-red-500"}`}>
                           {formatRatio(r.ratio)}
                         </span>
-                      ) : "—"}
+                      ) : "-"}
                     </td>
                   </tr>
                 ))}
@@ -902,11 +1040,10 @@ export function MarketingDashboard({ allData }: Props) {
         </>
       )}
 
-      {/* ── Paid channel cards ── */}
       <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-3">Paid channels</p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {CHANNEL_KEYS.map((ch) => (
-          <ChannelCard key={ch.key} label={ch.label} color={ch.color} rows={filtered[ch.key] ?? []} />
+          <ChannelCard key={ch.key} label={ch.label} color={ch.color} rows={filtered[ch.key] ?? []} ltgp={ltgp} />
         ))}
       </div>
     </div>
