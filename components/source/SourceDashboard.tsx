@@ -149,7 +149,11 @@ export function SourceDashboard({ allRows, label, source }: Props) {
               <div className="bg-surface-card border border-surface-border rounded-2xl p-5 mb-8">
                 <div className="flex items-baseline gap-3 mb-1 flex-wrap">
                   <p className="text-text-secondary text-xs font-medium font-sans">LTGP : CAC</p>
-                  <p className="text-text-muted text-[11px] font-sans">{ltgpLabel} lifetime gross profit per customer</p>
+                  <p className="text-text-muted text-[11px] font-sans">
+                    {year === 2027
+                      ? "2027 LTGP uses 30% margin and the referral yield rule on the marketing dashboard"
+                      : `${ltgpLabel} lifetime gross profit per customer`}
+                  </p>
                 </div>
                 <p className="text-3xl font-bold text-brand tabular-nums mb-4 leading-none">
                   {ltgpCacRatio > 0 ? formatRatio(ltgpCacRatio) : "-"}
