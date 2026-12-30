@@ -71,7 +71,11 @@ function fmtCompact(n: number): string {
   if (!Number.isFinite(n) || n === 0) return "$0";
   const abs = Math.abs(n);
   const sign = n < 0 ? "-" : "";
-  if (abs >= 1_000_000) return sign + "$" + (abs / 1_000_000).toFixed(1) + "M";
+  if (abs >= 1_000_000) {
+    const millions = abs / 1_000_000;
+    const digits = Math.abs(millions * 10 - Math.round(millions * 10)) > 0.05 ? 2 : 1;
+    return sign + "$" + millions.toFixed(digits) + "M";
+  }
   if (abs >= 1_000)     return sign + "$" + (abs / 1_000).toFixed(1) + "K";
   return sign + "$" + abs.toLocaleString(undefined, { maximumFractionDigits: 0 });
 }
