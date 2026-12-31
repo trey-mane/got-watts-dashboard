@@ -840,7 +840,7 @@ export function MarketingDashboard({ allData }: Props) {
         <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans">Goals</p>
         {is2027 ? (
           <p className="text-text-muted text-[10px] font-sans">
-            2027 plan · paid close {formatPercent(paidCloseDisplay)} · organic leads from 2026 close {organic2026CloseRate > 0 ? formatPercent(orgCloseDisplay) : "-"}
+            2027 plan · paid leads from {formatPercent(TARGETS_2027.leadToCloseRate * 100)} lead to close · organic leads from 2026 close {organic2026CloseRate > 0 ? formatPercent(orgCloseDisplay) : "-"}
           </p>
         ) : (baseline.paidCloseRate > 0 || baseline.orgCloseRate > 0) ? (
           <p className="text-text-muted text-[10px] font-sans">
