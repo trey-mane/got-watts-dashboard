@@ -43,7 +43,7 @@ export function LeadToCloseChart({ months }: Props) {
   return (
     <div className="bg-surface-card border border-surface-border rounded-2xl p-4 sm:p-6 min-w-0">
       <p className="text-text-primary text-sm font-medium mb-1">
-        Median days from lead in to contract signed, by lead month
+        Median days from lead in to contract signed, by signed month
       </p>
       <p className="text-text-muted text-xs mb-4">Tap a bar for average days and deal count.</p>
       <div className="w-full min-w-0 h-[260px] sm:h-[280px]">

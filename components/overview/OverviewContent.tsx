@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
+import { useYear } from "@/components/year/YearProvider";
+import { filterRowsByYear } from "@/lib/year";
 import { SourceRow, ALL_SOURCES, SOURCE_LABELS, Source } from "@/types";
 import { StatCard } from "@/components/ui/StatCard";
 import { Collapsible } from "@/components/ui/Collapsible";
@@ -18,14 +20,6 @@ import {
 const MONTH_MAP: Record<string, number> = {
   jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11,
 };
-
-function getYear(period: string): number | null {
-  const full = period.match(/\b(20\d{2})\b/);
-  if (full) return parseInt(full[1]);
-  const short = period.match(/'(\d{2})\b/);
-  if (short) return 2000 + parseInt(short[1]);
-  return null;
-}
 
 function parsePeriodDate(period: string): Date | null {
   const m = period.match(/([a-z]{3})[a-z]*[\s,'\-]+(\d{2,4})/i);
@@ -73,20 +67,16 @@ interface Props {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export function OverviewContent({ allData }: Props) {
-  const [show2025, setShow2025] = useState(false);
+  const { year } = useYear();
 
   // Year-filtered source rows
   const filteredData = useMemo<Record<string, SourceRow[]>>(() => {
-    if (show2025) return allData;
     const out: Record<string, SourceRow[]> = {};
     for (const [key, rows] of Object.entries(allData)) {
-      out[key] = rows.filter((r) => {
-        const yr = getYear(r.period);
-        return yr === null || yr >= 2026;
-      });
+      out[key] = filterRowsByYear(rows, year);
     }
     return out;
-  }, [allData, show2025]);
+  }, [allData, year]);
 
   // ── All-up aggregates from filtered data ──
   const allFilteredRows = useMemo(
@@ -156,48 +146,9 @@ export function OverviewContent({ allData }: Props) {
     cacLast90: 0,
   })) as import("@/types").DashboardRow[];
 
-  // ── Check if 2025 data exists at all ──
-  const has2025 = Object.values(allData)
-    .flat()
-    .some((r) => getYear(r.period) === 2025);
-
   return (
     <>
-      {/* ── Year toggle ── */}
-      {has2025 && (
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <span className="text-text-primary text-xs font-sans font-medium">2026</span>
-            <span className="text-text-muted text-xs font-sans">
-              {show2025 ? "· 2025 included" : "only"}
-            </span>
-          </div>
-          <button
-            onClick={() => setShow2025((v) => !v)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-sans border transition-colors ${
-              show2025
-                ? "bg-brand/10 text-brand border-brand/30"
-                : "text-text-muted border-surface-border hover:text-text-secondary"
-            }`}
-          >
-            {show2025 ? (
-              <>
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                  <path d="M2 5l2.5 2.5L8 2.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                2025 included
-              </>
-            ) : (
-              <>
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                  <path d="M5 2v6M2 5h6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                </svg>
-                Include 2025
-              </>
-            )}
-          </button>
-        </div>
-      )}
+      <p className="text-text-muted text-xs font-sans mb-6">{year} performance</p>
 
       {/* ── Pipeline ── */}
       <p className="text-text-muted text-[10px] uppercase tracking-widest font-sans mb-3">

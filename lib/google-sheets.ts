@@ -127,6 +127,7 @@ export async function getDashboardData(): Promise<OverviewStats> {
 //   [0]           [1]    [2]     [3]         [4]          [5]     [6]     [7]   [8]                    [9]
 //
 export async function getSourceData(source: Source): Promise<SourceRow[]> {
+  try {
   const auth = getAuth();
   const sheets = google.sheets({ version: "v4", auth });
 
@@ -159,7 +160,17 @@ export async function getSourceData(source: Source): Promise<SourceRow[]> {
       contractValue: parseNum(r[8]),
       grossSales:    parseNum(r[9]),
     }))
-    .filter((r) => r.leads > 0 || r.contractValue > 0 || r.grossSales > 0 || r.adSpend > 0);
+    .filter((r) => {
+      // Keep 2027 placeholder months even when they are still empty so the
+      // year view can render a full calendar instead of looking inactive.
+      const yearMatch = r.period.match(/\b(20\d{2})\b/);
+      const year = yearMatch ? parseInt(yearMatch[1], 10) : null;
+      if (year === 2027) return true;
+      return r.leads > 0 || r.contractValue > 0 || r.grossSales > 0 || r.adSpend > 0;
+    });
+  } catch {
+    return [];
+  }
 }
 
 // ─── Social Media tabs ────────────────────────────────────────────────────────
