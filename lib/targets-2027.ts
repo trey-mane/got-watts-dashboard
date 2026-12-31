@@ -21,16 +21,16 @@ export const TARGETS_2027 = {
   months: [
     { month: 0, label: "Jan", budget: 21_000, maxCac: 3_500 },
     { month: 1, label: "Feb", budget: 30_000, maxCac: 3_800 },
-    { month: 2, label: "Mar", budget: 30_000, maxCac: 3_800 },
-    { month: 3, label: "Apr", budget: 40_000, maxCac: 3_800 },
-    { month: 4, label: "May", budget: 50_000, maxCac: 3_800 },
-    { month: 5, label: "Jun", budget: 50_000, maxCac: 3_800 },
+    { month: 2, label: "Mar", budget: 40_000, maxCac: 3_800 },
+    { month: 3, label: "Apr", budget: 50_000, maxCac: 3_800 },
+    { month: 4, label: "May", budget: 60_000, maxCac: 3_800 },
+    { month: 5, label: "Jun", budget: 60_000, maxCac: 3_800 },
     { month: 6, label: "Jul", budget: 60_000, maxCac: 3_800 },
     { month: 7, label: "Aug", budget: 60_000, maxCac: 3_800 },
     { month: 8, label: "Sep", budget: 60_000, maxCac: 3_800 },
     { month: 9, label: "Oct", budget: 60_000, maxCac: 3_800 },
-    { month: 10, label: "Nov", budget: 35_000, maxCac: 3_800 },
-    { month: 11, label: "Dec", budget: 25_000, maxCac: 3_800 },
+    { month: 10, label: "Nov", budget: 60_000, maxCac: 3_800 },
+    { month: 11, label: "Dec", budget: 60_000, maxCac: 3_800 },
   ],
 } as const;
 
