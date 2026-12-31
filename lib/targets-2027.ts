@@ -10,9 +10,8 @@ export const TARGETS_2027 = {
   referralYieldBaseline: 0.165,
   minContractsForYield: 30,
   agencyFeesPerMonth: 9_000,
-  // 2026 lead to close by rep, weighted by the paid split:
-  // Jarrett 37.9% x 30%, Sam 22.4% x 25%, Ryan 12.5% x 25%, Bill 13.0% x 20%.
-  leadToCloseRate: 0.227,
+  // Paid lead target uses a 10% lead-to-close rate.
+  leadToCloseRate: 0.10,
   annualNetProfitGoal: 2_000_000,
   januaryChannelBudget: {
     Meta_Ads: 8_000,
